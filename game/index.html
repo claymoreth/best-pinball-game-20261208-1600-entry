@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%2366eaff'/%3E%3C/svg%3E">
+<title>LUMEN DEEP — Bioluminescent Abyss Pinball</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden;
+    background: radial-gradient(ellipse at 50% 28%, #0d3049 0%, #061a2c 52%, #02060f 100%);
+    font-family: Georgia, 'Times New Roman', serif; color: #d8f4ff; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #vignette { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 42%, transparent 55%, rgba(0,0,10,0.55) 100%); }
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+  .panel { position: absolute; text-shadow: 0 0 12px rgba(46,230,255,0.8), 0 2px 4px #000; }
+  #score-box { top: 14px; left: 18px; }
+  #score-box .label { font-size: 13px; letter-spacing: 4px; color: #7fd8ef; }
+  #score { font-size: 40px; font-weight: bold; color: #fff; line-height: 1; }
+  #hiscore-line { font-size: 14px; letter-spacing: 2px; color: #9fd8ff; margin-top: 4px; }
+  #status-box { top: 14px; right: 18px; text-align: right; font-size: 15px; letter-spacing: 2px; }
+  #ball { font-size: 20px; font-weight: bold; color: #fff; }
+  #balls-left { font-size: 20px; color: #2ee6ff; letter-spacing: 4px; margin-top: 2px; }
+  .badge { display: none; margin-top: 6px; padding: 3px 10px; border: 2px solid #ffe14d;
+    border-radius: 20px; color: #ffe14d; font-size: 14px; font-weight: bold; letter-spacing: 2px; }
+  #ballsave { border-color: #39ff88; color: #39ff88; }
+  #banner { position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
+    font-size: 30px; font-weight: bold; letter-spacing: 3px; color: #ffe14d;
+    text-shadow: 0 0 18px rgba(255,225,77,0.9), 0 2px 6px #000; white-space: nowrap; }
+  #plunger { position: absolute; right: 26px; top: 50%; transform: translateY(-50%);
+    width: 22px; height: 220px; border: 2px solid #2ee6ff; border-radius: 12px;
+    background: rgba(4,18,31,0.7); overflow: hidden; display: none;
+    pointer-events: auto; cursor: pointer; }
+  #plunger-fill { position: absolute; bottom: 0; left: 0; right: 0; height: 0%;
+    background: linear-gradient(to top, #2ee6ff, #ffe14d, #ff4d6a); }
+  #plunger-label { position: absolute; right: 56px; top: 50%; transform: translateY(-50%) rotate(90deg);
+    transform-origin: center; font-size: 12px; letter-spacing: 4px; color: #7fd8ef; white-space: nowrap; }
+  #hint { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    font-size: 13px; letter-spacing: 1px; color: #6fa8c8; white-space: nowrap; }
+  #mute-state { position: absolute; bottom: 12px; right: 16px; font-size: 12px;
+    letter-spacing: 2px; color: #6fa8c8; }
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    flex-direction: column; z-index: 10; background: rgba(2,6,15,0.42); text-align: center; }
+  .overlay h1 { font-size: 64px; margin: 0; letter-spacing: 10px; color: #fff;
+    text-shadow: 0 0 30px #2ee6ff, 0 0 60px #1fb6d9; }
+  .overlay h2 { font-size: 22px; letter-spacing: 4px; color: #9ff3ff; margin: 10px 0 0; font-weight: normal; }
+  .overlay p { font-size: 18px; color: #d8f4ff; margin: 22px 0 0; letter-spacing: 1px; }
+  .overlay .keys { font-size: 15px; color: #7fd8ef; margin-top: 14px; line-height: 1.9; }
+  #bonus-lines { font-size: 24px; letter-spacing: 2px; margin-top: 18px; }
+  #bonus-lines div { display: flex; justify-content: space-between; gap: 60px; margin: 6px 0; }
+  #bonus-lines .total { color: #ffe14d; font-weight: bold; border-top: 2px solid #2ee6ff; padding-top: 8px; }
+  #final-score { font-size: 52px; color: #fff; font-weight: bold; margin-top: 8px; }
+  #final-high { font-size: 20px; letter-spacing: 3px; color: #ffe14d; margin-top: 10px; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.min.js"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="game" aria-label="LUMEN DEEP pinball: a bioluminescent deep-sea table. Z and slash or arrow keys flip, space launches the ball."></canvas>
+<div id="vignette"></div>
+<div id="hud">
+  <div class="panel" id="score-box">
+    <div class="label">SCORE</div>
+    <div id="score">0</div>
+    <div id="hiscore-line">HIGH&nbsp;<span id="hiscore">0</span></div>
+  </div>
+  <div class="panel" id="status-box">
+    <div id="ball">BALL 1</div>
+    <div id="balls-left">●●●</div>
+    <div class="badge" id="multiplier"></div>
+    <div class="badge" id="ballsave"></div>
+  </div>
+  <div id="banner"></div>
+  <div id="plunger"><div id="plunger-fill"></div></div>
+  <div id="plunger-label">HOLD SPACE — RELEASE TO LAUNCH</div>
+  <div id="hint">Z / &#8592; LEFT &nbsp;·&nbsp; / / &#8594; RIGHT &nbsp;·&nbsp; SPACE LAUNCH &nbsp;·&nbsp; ENTER START &nbsp;·&nbsp; P PAUSE</div>
+  <div id="mute-state">SOUND ON (M)</div>
+</div>
+
+<div class="overlay" id="overlay-attract">
+  <h1>LUMEN DEEP</h1>
+  <h2>BIOLUMINESCENT ABYSS PINBALL</h2>
+  <p>Light L-U-M for 2X scoring. Spell D-E-E-P to lock balls.<br>Three locks start MULTIBALL — the jackpot is 25,000.</p>
+  <div class="keys">Z / &#8592; — LEFT FLIPPER &nbsp;&nbsp; / / &#8594; — RIGHT FLIPPER<br>SPACE (HOLD) — CHARGE PLUNGER, RELEASE TO LAUNCH<br>ENTER — START &nbsp;&nbsp; P — PAUSE &nbsp;&nbsp; M — MUTE</div>
+  <p>PRESS ENTER TO PLAY</p>
+</div>
+
+<div class="overlay" id="overlay-bonus">
+  <h2>BONUS TALLY</h2>
+  <div id="bonus-lines"></div>
+</div>
+
+<div class="overlay" id="overlay-gameover">
+  <h2>GAME OVER</h2>
+  <div id="final-score">0</div>
+  <div id="final-high"></div>
+  <p>PRESS ENTER TO PLAY AGAIN</p>
+</div>
+
+<div class="overlay" id="overlay-pause">
+  <h2>PAUSED</h2>
+  <p>PRESS P TO RESUME</p>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
