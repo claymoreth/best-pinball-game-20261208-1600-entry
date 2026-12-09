@@ -272,6 +272,85 @@ export function createRenderer(container, world) {
   motes.frustumCulled = false;
   scene.add(motes);
 
+  // ---- landscape-only cabinet side walls (Final Landscape Audit) ----
+  // In a 16:9 landscape frame the 480x820 table is height-bound at ~30%
+  // of the frame width (measured: 379 px / 1280 at 1280x720) — no camera
+  // move can widen it without cropping the table or colliding with the
+  // top HUD, so the gutters are made intentional instead of empty: two
+  // cabinet side walls with neon inner trim + travelling pulses, and a
+  // gradient tint plane per side that spans from the conduits to the
+  // frame edge (sized in resize() from the visible half-width, so any
+  // landscape aspect is covered). The whole group is hidden in portrait,
+  // so the Stage 3 portrait screenshots are byte-for-byte the same
+  // composition. No physics, no HUD, no camera change.
+  const sideWalls = new THREE.Group();
+  scene.add(sideWalls);
+  const wallPulses = [];
+  for (const side of [-1, 1]) {
+    // Slim second rail (same visual language as the Stage 2 conduits at
+    // +/-272): a thin dark post + bright neon strip + travelling pulses.
+    // A solid 90-wide wall box was tried first and rendered as an opaque
+    // black monolith (MeshStandardMaterial metalness + no env map) — rails
+    // read as cabinet trim instead of black bars.
+    const rail = new THREE.Mesh(
+      new THREE.BoxGeometry(8, 824, 10),
+      std(0x101c33, { roughness: 0.35, metalness: 0.6 }),
+    );
+    rail.position.set(side * 380, 0, 0);
+    sideWalls.add(rail);
+    const strip = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 824, 2),
+      neon(side < 0 ? CYAN : MAGENTA),
+    );
+    strip.position.set(side * 380, 0, 6);
+    sideWalls.add(strip);
+    const wglow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color: side < 0 ? CYAN : MAGENTA, transparent: true,
+      opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    wglow.scale.set(320, 320, 1);
+    wglow.position.set(side * 380, 0, -30);
+    sideWalls.add(wglow);
+    for (let k = 0; k < 2; k++) {
+      const pulse = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTex, color: side < 0 ? CYAN : MAGENTA, transparent: true,
+        opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      pulse.scale.set(40, 40, 1);
+      pulse.position.set(side * 380, 0, 10);
+      sideWalls.add(pulse);
+      wallPulses.push({ spr: pulse, phase: k / 2, speed: 0.2 + k * 0.04 });
+    }
+  }
+  // Gradient tint planes: opaque dark blue at the table side, fading to
+  // transparent at the frame edge. Left texture: transparent -> solid
+  // (u=0 outer, u=1 near table); right texture mirrored.
+  const gutterTexL = canvasTexture(256, 16, (g) => {
+    const grad = g.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0, 'rgba(2,4,12,0)');
+    grad.addColorStop(1, 'rgba(13,32,54,0.95)');
+    g.fillStyle = grad; g.fillRect(0, 0, 256, 16);
+  });
+  const gutterTexR = canvasTexture(256, 16, (g) => {
+    const grad = g.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0, 'rgba(13,32,54,0.95)');
+    grad.addColorStop(1, 'rgba(2,4,12,0)');
+    g.fillStyle = grad; g.fillRect(0, 0, 256, 16);
+  });
+  const gutterPlanes = [];
+  for (const side of [-1, 1]) {
+    const p = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1000),
+      new THREE.MeshBasicMaterial({
+        map: side < 0 ? gutterTexL : gutterTexR, transparent: true, depthWrite: false,
+      }),
+    );
+    p.position.set(side * 400, 0, -40);
+    p.frustumCulled = false;
+    sideWalls.add(p);
+    gutterPlanes.push(p);
+  }
+
   function wallMesh(ax, ay, bx, by, height = 26) {
     const dx = bx - ax, dy = by - ay;
     const length = Math.hypot(dx, dy);
@@ -877,6 +956,13 @@ export function createRenderer(container, world) {
       p.spr.position.y = -410 + cyc * 820;
       p.spr.material.opacity = 0.4 + 0.45 * Math.sin(cyc * Math.PI);
     }
+    // Cabinet side-wall pulses (landscape only — hidden with the group in
+    // portrait, so this loop is a no-op there).
+    for (const p of wallPulses) {
+      const cyc = (time * p.speed + p.phase) % 1;
+      p.spr.position.y = -410 + cyc * 820;
+      p.spr.material.opacity = 0.35 + 0.4 * Math.sin(cyc * Math.PI);
+    }
     // Energy-pathway pulses travel DOWN toward the reactor (Stage 3).
     for (const p of pathways) {
       p.phase = (p.phase + dt * p.speed) % 1;
@@ -922,6 +1008,23 @@ export function createRenderer(container, world) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+    // Landscape-only cabinet side walls (Final Landscape Audit): hidden in
+    // portrait so the Stage 3 portrait composition is unchanged. In
+    // landscape the tint planes are sized from the visible half-width at
+    // the table plane (tan(20deg) * ~1193 * aspect) so they span from the
+    // conduits (x=+/-300) to just past the frame edge at any aspect.
+    const landscape = w > h * 1.01;
+    sideWalls.visible = landscape;
+    if (landscape) {
+      const halfW = Math.tan(THREE.MathUtils.degToRad(20)) * 1193 * camera.aspect;
+      const inner = 300, outer = halfW + 80;
+      const gw = Math.max(120, outer - inner);
+      for (const side of [-1, 1]) {
+        const p = gutterPlanes[side < 0 ? 0 : 1];
+        p.scale.x = gw;
+        p.position.x = side * (inner + gw / 2);
+      }
+    }
   }
   window.addEventListener('resize', resize);
 
