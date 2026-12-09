@@ -1,117 +1,176 @@
-// LUMEN DEEP — table layout data (original geometry).
-// Table plane: x in [0, 100], y in [0, 180]; y grows downward toward the
-// flippers and the drain. All values are plain data; physics.js interprets
-// them, render.js draws them. Nothing here touches the DOM or three.js.
+// NEON ABYSS — table.js
+// Table geometry: every wall, target, bumper, ramp, sensor and sling, in table
+// units (x 0..480, y 0..820, y DOWN). Pure data + a builder that fills a
+// physics world. The layout is deliberately DENSE: the mid-table is full of
+// bumpers, a reactor, targets, a spinner and two ramps that cross OVER the
+// side targets on elevated tubes (the 2.5D layering the references show).
+// Lessons from LUMEN DEEP: no empty middle, no stuck pockets — the side
+// funnels guide the ball ONTO the flippers, never past them.
 
-export const TABLE = {
-  width: 100,
-  height: 180,
-  ballRadius: 2.2,
-  gravity: 420, // units / s^2, pulls the ball down the table (+y)
-  maxBallSpeed: 900, // units / s; substeps keep the step below the ball radius
-  drainY: 176, // ball centre past this line is drained
+import {
+  createWorld, createBall, buildRampPath, TABLE_W, TABLE_H,
+  launchBall, liveBalls,
+} from './physics.js';
+
+// Re-exported so the game imports its whole world API from this module.
+export { launchBall, liveBalls };
+
+export const LAUNCH_POS = { x: 446, y: 768 };
+export const REACTOR_POS = { x: 240, y: 430 };
+export const REACTOR_R = 52;
+
+// --- walls: {ax,ay,bx,by} segments, kind 'wall' ---------------------------
+const WALLS = [
+  // Top arch (left to right). It ENDS at (420,90): the old final segment
+  // [420,90]→[464,180] dived down the right side and, together with the
+  // divider, trapped a rising lane ball in a pocket (arch → divider →
+  // arch, losing speed each bounce until it fell back). The lane's ceiling
+  // is the deflector below, not the arch.
+  [16, 180, 60, 90], [60, 90, 140, 52], [140, 52, 240, 38],
+  [240, 38, 340, 52], [340, 52, 420, 90],
+  // Left outer wall down to the funnel.
+  [16, 180, 16, 600],
+  // Left funnel: guides the ball straight onto the left flipper.
+  [16, 600, 150, 730],
+  // Right outer wall (launch lane's outer wall) all the way down, so the
+  // lane stays enclosed below y=600 too.
+  [464, 100, 464, 180],
+  [464, 180, 464, 760],
+  // Right funnel onto the right flipper. It starts AT the divider (428,635)
+  // — never across the launch lane: the old start (464,600) cut straight
+  // through the lane and a rising ball smashed into it and fell back.
+  [428, 635, 330, 730],
+  // Launch lane divider (the main table's right wall below the arch).
+  [428, 140, 428, 760],
+  // Lane top deflector: a launched ball hits this and is thrown LEFT over
+  // the divider into the main table. Without it the ball would bounce off
+  // the arch and fall straight back down the lane.
+  [464, 100, 380, 64],
+];
+
+// --- slingshots ------------------------------------------------------------
+// Face segment (kind 'sling', explicit kick vector) ONLY — there is
+// deliberately NO base segment under the face. The old base
+// (128,706)->(188,706) met the face at (188,706) in a 57-degree corner,
+// and the sling kick re-fired the ball down-right INTO that corner on
+// every face contact, so a ball at ~(159,689) bounced in place forever
+// (speed 150-300, position frozen) and the speed-based unstick never
+// fired. The face ALSO must not reach down near the flipper: the first
+// attempt ran it to (196,724), and a ball then wedged UNDER the face tip
+// against the flipper — the tip and the flipper are 25 units apart there,
+// close enough for the ball to touch both, and the kick sustained the
+// bounce. The face now ends at (182,692): its tip is ~49 units from the
+// flipper and ~50 from the funnel wall end, so a ball can never touch the
+// tip and the flipper (or the funnel) at the same time, and anything under
+// the tip simply falls onto the flipper. Left sling kicks down-right
+// toward the flipper; right sling mirrors it.
+const SLINGS = [
+  { ax: 150, ay: 648, bx: 182, by: 692, kind: 'sling', id: 'slingL', kickX: 170, kickY: 280 },
+  { ax: 330, ay: 648, bx: 298, by: 692, kind: 'sling', id: 'slingR', kickX: -170, kickY: 280 },
+];
+
+// --- standup targets -------------------------------------------------------
+const TARGETS = [];
+for (let i = 0; i < 3; i++) {
+  const y = 380 + i * 50;
+  TARGETS.push({ ax: 72, ay: y, bx: 72, by: y + 34, kind: 'target', id: `targetL${i + 1}` });
+  TARGETS.push({ ax: 376, ay: y, bx: 376, by: y + 34, kind: 'target', id: `targetR${i + 1}` });
+}
+// Bonus target (right mid): worth more once the wave lights it (wave >= 2).
+TARGETS.push({ ax: 376, ay: 540, bx: 376, by: 574, kind: 'target', id: 'bonusR' });
+
+// --- bumpers / reactor ------------------------------------------------------
+const BUMPERS = [
+  { x: 150, y: 290, r: 26, rest: 1.15, kind: 'bumper', id: 'bumperL' },
+  { x: 330, y: 290, r: 26, rest: 1.15, kind: 'bumper', id: 'bumperR' },
+  { x: 240, y: 190, r: 26, rest: 1.15, kind: 'bumper', id: 'bumperT' },
+];
+const REACTOR = {
+  x: REACTOR_POS.x, y: REACTOR_POS.y, r: REACTOR_R, rest: 0.6, kind: 'reactor', id: 'reactor',
 };
 
-// Wall segments: { x1, y1, x2, y2, rest?, kick? }.
-// rest = restitution (default 0.35). kick = slingshot face: on hit the ball
-// gets an extra impulse along the wall normal plus points.
-export const WALLS = [
-  // Outer boundary, clockwise from the top-left.
-  { x1: 4, y1: 22, x2: 4, y2: 118 }, // left wall
-  { x1: 4, y1: 22, x2: 12, y2: 14 }, // top-left corner
-  { x1: 12, y1: 14, x2: 88, y2: 14 }, // top wall
-  { x1: 88, y1: 14, x2: 96, y2: 22 }, // top-right corner
-  { x1: 96, y1: 22, x2: 96, y2: 172 }, // plunger lane, right wall
-  { x1: 88, y1: 172, x2: 96, y2: 172 }, // plunger lane floor
-  // Plunger lane divider: the lane is x 88..96; the gap y 14..30 at the top
-  // lets a launched ball cross left into the playfield.
-  { x1: 88, y1: 30, x2: 88, y2: 172 }, // lane divider
-  // Lower-left funnel. The outer wall curves in (a diagonal guide) so a
-  // ball falling down the left side is carried right, OVER the short
-  // outlane divider's top, into the inlane and onto the flipper. Only a
-  // ball that drops off the guide early falls into the outlane and drains.
-  // The inlane diagonal meets the left flipper pivot: no gap, no pocket
-  // for the ball to wedge in.
-  { x1: 4, y1: 118, x2: 30, y2: 140 }, // left diagonal guide
-  { x1: 26, y1: 140, x2: 26, y2: 152 }, // left outlane divider (short)
-  { x1: 26, y1: 152, x2: 32, y2: 155.5 }, // left inlane diagonal (meets the flipper pivot)
-  // Lower-right funnel, mirrored around the plunger lane: the guide runs
-  // from the lane divider in to the inlane.
-  { x1: 88, y1: 118, x2: 62, y2: 140 }, // right diagonal guide
-  { x1: 66, y1: 140, x2: 66, y2: 152 }, // right outlane divider (short)
-  { x1: 66, y1: 152, x2: 68, y2: 155.5 }, // right inlane diagonal (meets the flipper pivot)
-  // Slingshot faces (kick on hit). Their lower ends are 12 units apart —
-  // far wider than the ball — so a ball can never wedge between them.
-  { x1: 28, y1: 122, x2: 40, y2: 138, kick: 260, rest: 0.6 },
-  { x1: 64, y1: 122, x2: 52, y2: 138, kick: 260, rest: 0.6 },
+// --- rollover sensors -------------------------------------------------------
+// N-E-O-N letters under the arch; lane sensors on the funnels.
+const SENSORS = [
+  { ax: 120, ay: 100, bx: 158, by: 100, id: 'rollN1', kind: 'rollover' },
+  { ax: 185, ay: 100, bx: 215, by: 100, id: 'rollE', kind: 'rollover' },
+  { ax: 265, ay: 100, bx: 295, by: 100, id: 'rollO', kind: 'rollover' },
+  { ax: 322, ay: 100, bx: 360, by: 100, id: 'rollN2', kind: 'rollover' },
+  { ax: 24, ay: 648, bx: 84, by: 706, id: 'laneL', kind: 'lane' },
+  { ax: 456, ay: 648, bx: 396, by: 706, id: 'laneR', kind: 'lane' },
 ];
 
-// Pop bumpers (jellyfish): { x, y, r, kick, points }.
-export const BUMPERS = [
-  { x: 35, y: 58, r: 6, kick: 380, points: 100, id: 'bumper-a' },
-  { x: 65, y: 58, r: 6, kick: 380, points: 100, id: 'bumper-b' },
-  { x: 50, y: 40, r: 6, kick: 380, points: 100, id: 'bumper-c' },
-];
-
-// Standup targets spelling D-E-E-P (left bank): circles the ball bounces off.
-export const TARGETS = [
-  { x: 14, y: 64, r: 2.8, letter: 'D', points: 250, id: 'target-d' },
-  { x: 14, y: 74, r: 2.8, letter: 'E', points: 250, id: 'target-e1' },
-  { x: 14, y: 84, r: 2.8, letter: 'E', points: 250, id: 'target-e2' },
-  { x: 14, y: 94, r: 2.8, letter: 'P', points: 250, id: 'target-p' },
-];
-
-// Top rollover lanes spelling L-U-M: sensors, no collision.
-export const ROLLOVERS = [
-  { x: 30, y: 24, r: 4, letter: 'L', points: 500, id: 'roll-l' },
-  { x: 50, y: 22, r: 4, letter: 'U', points: 500, id: 'roll-u' },
-  { x: 70, y: 24, r: 4, letter: 'M', points: 500, id: 'roll-m' },
-];
-
-// Spinner: a sensor the ball passes through; each pass is a spin (+100).
-export const SPINNER = { x: 50, y: 106, r: 4.5, points: 100, id: 'spinner' };
-
-// Lane sensors (inlane / outlane lights): { x, y, r, points, id }.
-export const LANE_SENSORS = [
-  { x: 12, y: 138, r: 4, points: 250, id: 'outlane-l' },
-  { x: 30, y: 148, r: 4, points: 250, id: 'inlane-l' },
-  { x: 78, y: 138, r: 4, points: 250, id: 'outlane-r' },
-  { x: 62, y: 148, r: 4, points: 250, id: 'inlane-r' },
-];
-
-// Flippers: pivot, length, rest/active angles (radians, y-down plane, 0 = +x).
-// Left flipper rests pointing down-right toward the drain gap and snaps up.
-export const FLIPPERS = [
+// --- ramps ------------------------------------------------------------------
+// Elevated tubes: the ball rides the path (constrained dynamics, keeps its
+// own momentum minus climb/friction) and exits at the top with score.
+// Mouth direction is the first path segment's direction.
+const RAMP_DEFS = [
   {
-    side: 'left',
-    pivotX: 33, pivotY: 156,
-    length: 15, radius: 2.0,
-    restAngle: 0.49, // ~28 deg down
-    activeAngle: -0.52, // ~30 deg up
-    upSpeed: 20, // rad/s snapping up
-    downSpeed: 12, // rad/s falling back
+    id: 'rampL',
+    mouthX: 70, mouthY: 540,
+    pts: [[70, 540], [52, 440], [48, 320], [60, 200], [90, 130], [150, 105]],
   },
   {
-    side: 'right',
-    pivotX: 67, pivotY: 156,
-    length: 15, radius: 2.0,
-    restAngle: Math.PI - 0.49,
-    activeAngle: Math.PI + 0.52,
-    upSpeed: 20,
-    downSpeed: 12,
+    id: 'rampR',
+    mouthX: 390, mouthY: 540,
+    pts: [[390, 540], [412, 440], [416, 320], [404, 200], [370, 130], [310, 105]],
   },
 ];
 
-// Plunger: ball rests here; Space (hold) charges, release launches.
-export const PLUNGER = {
-  x: 92, restY: 166,
-  minPower: 320, // weakest launch: falls back down the lane
-  maxPower: 980, // full charge: reaches the top and crosses into the field
-};
+// --- spinner ----------------------------------------------------------------
+const SPINNER = { x: 108, y: 560, len: 52, angle: 0, omega: 0, countedTurns: 0 };
 
-// Ramp mouths: sensor circles; a fast ball moving up through one locks onto
-// the ramp spline (see ramps.js). minSpeed is the entry bar.
-export const RAMP_MOUTHS = [
-  { x: 26, y: 116, r: 7, id: 'ramp-current', minSpeed: 300 },
-  { x: 74, y: 116, r: 7, id: 'ramp-trench', minSpeed: 300 },
-];
+// ------------------------------------------------------------------ builder
+
+// Fill (or re-fill) a world object IN PLACE with the table. The renderer
+// holds this same object from creation, so a restart must never replace
+// it — it resets the arrays, flippers, spinner, clock and boosts instead.
+export function fillWorld(world) {
+  world.balls.length = 0;
+  world.segments.length = 0;
+  world.circles.length = 0;
+  world.sensors.length = 0;
+  world.ramps.length = 0;
+  world.events.length = 0;
+  world.time = 0;
+  world.bumperBoost = 1;
+  world.slingBoost = 1;
+  world.rescues = 0;
+  for (const f of world.flippers) {
+    f.angle = f.rest; f.prevAngle = f.rest; f.omega = 0; f.pressed = false;
+  }
+  for (const [ax, ay, bx, by] of WALLS) {
+    world.segments.push({ ax, ay, bx, by, rest: 0.35, kind: 'wall' });
+  }
+  for (const s of SLINGS) {
+    world.segments.push({ ...s, rest: 0.4, dead: 0 });
+  }
+  for (const t of TARGETS) {
+    world.segments.push({ ...t, rest: 0.4, dead: 0 });
+  }
+  for (const b of BUMPERS) world.circles.push({ ...b });
+  world.circles.push({ ...REACTOR });
+  for (const s of SENSORS) world.sensors.push({ ...s });
+  for (const r of RAMP_DEFS) {
+    const path = buildRampPath(r.pts);
+    const dx = r.pts[1][0] - r.pts[0][0];
+    const dy = r.pts[1][1] - r.pts[0][1];
+    const d = Math.hypot(dx, dy) || 1;
+    world.ramps.push({
+      id: r.id, mouthX: r.mouthX, mouthY: r.mouthY,
+      dirX: dx / d, dirY: dy / d, path,
+    });
+  }
+  world.spinner = { ...SPINNER };
+  world.balls.push(createBall(LAUNCH_POS.x, LAUNCH_POS.y));
+  return world;
+}
+
+export function buildWorld() {
+  return fillWorld(createWorld());
+}
+
+// Restart entry point: same object, fresh table.
+export const refillWorld = fillWorld;
+
+export { TABLE_W, TABLE_H };

@@ -1,166 +1,103 @@
-// LUMEN DEEP — synthesized WebAudio sound: zero audio files.
-// Every sound is built from oscillators and filtered noise at play time.
-// The module is safe to import where no AudioContext exists (Node tests):
-// it simply stays silent until the browser shell calls unlock() from a
-// user gesture.
+// NEON ABYSS — audio.js
+// Original synthesized sound effects, Web Audio API only, no audio files.
+// Every event gets its own frequency and envelope so the player can tell a
+// bumper from a ramp from a jackpot by ear. The context is created lazily
+// on the first user gesture (browsers block audio before interaction) and
+// the game stays fully playable with sound off.
 
-let ctx = null;
-let master = null;
-let musicGain = null;
-let sfxGain = null;
-let muted = false;
-let padTimer = null;
-let padStep = 0;
-
-// Slow deep-sea arpeggio: A minor-ish pad, one note every 1.4 s.
-const PAD_NOTES = [110.0, 130.81, 164.81, 196.0, 164.81, 130.81];
-
-export function audioAvailable() {
-  return typeof window !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext);
-}
-
-export function unlock() {
-  if (ctx || !audioAvailable()) return;
-  const AC = window.AudioContext || window.webkitAudioContext;
-  ctx = new AC();
-  master = ctx.createGain();
-  master.gain.value = muted ? 0 : 0.9;
-  master.connect(ctx.destination);
-  sfxGain = ctx.createGain();
-  sfxGain.gain.value = 0.5;
-  sfxGain.connect(master);
-  musicGain = ctx.createGain();
-  musicGain.gain.value = 0.16;
-  musicGain.connect(master);
-  startPad();
-}
-
-export function setMuted(value) {
-  muted = !!value;
-  if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 0.9, ctx.currentTime, 0.05);
-  return muted;
-}
-
-export function isMuted() {
-  return muted;
-}
-
-function tone({ freq = 440, endFreq = null, dur = 0.15, type = 'sine', gain = 0.3, when = 0, bus = null }) {
-  if (!ctx) return;
-  const t0 = ctx.currentTime + when;
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, t0);
-  if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(1, endFreq), t0 + dur);
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(gain, t0 + 0.008);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(g);
-  g.connect(bus || sfxGain);
-  osc.start(t0);
-  osc.stop(t0 + dur + 0.05);
-}
-
-function noiseBurst({ dur = 0.3, gain = 0.25, from = 4000, to = 400, when = 0 }) {
-  if (!ctx) return;
-  const t0 = ctx.currentTime + when;
-  const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
-  const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-  const src = ctx.createBufferSource();
-  src.buffer = buffer;
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'bandpass';
-  filter.Q.value = 1.2;
-  filter.frequency.setValueAtTime(from, t0);
-  filter.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + dur);
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(gain, t0);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  src.connect(filter);
-  filter.connect(g);
-  g.connect(sfxGain);
-  src.start(t0);
-}
-
-// Ambient pad: a slow arpeggio that ducks itself under nothing — it just is.
-function startPad() {
-  if (padTimer !== null || !ctx) return;
-  const playNote = () => {
-    if (!ctx) return;
-    const freq = PAD_NOTES[padStep % PAD_NOTES.length];
-    padStep++;
-    tone({ freq, dur: 1.6, type: 'triangle', gain: 0.5, bus: musicGain });
-    tone({ freq: freq / 2, dur: 1.8, type: 'sine', gain: 0.35, bus: musicGain });
+export function createAudio() {
+  return {
+    ctx: null,
+    master: null,
+    muted: false,
+    // M toggles this; persisted so a returning player keeps their choice.
+    loadMuted() {
+      try { this.muted = localStorage.getItem('neonAbyssMuted') === '1'; } catch { /* ignore */ }
+    },
+    saveMuted() {
+      try { localStorage.setItem('neonAbyssMuted', this.muted ? '1' : '0'); } catch { /* ignore */ }
+    },
+    // Must be called from a user gesture at least once.
+    ensure() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        return;
+      }
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : 0.5;
+        this.master.connect(this.ctx.destination);
+      } catch { /* audio unavailable: the game plays on silently */ }
+    },
+    setMuted(m) {
+      this.muted = m;
+      this.saveMuted();
+      if (this.master) this.master.gain.value = m ? 0 : 0.5;
+    },
+    // One oscillator blip: freq slides from f0 to f1 over `dur` seconds.
+    tone(f0, f1, dur, type = 'sine', vol = 0.5, delay = 0) {
+      if (!this.ctx || !this.master || this.muted) return;
+      try {
+        const t0 = this.ctx.currentTime + delay;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(Math.max(20, f0), t0);
+        if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+        g.gain.setValueAtTime(vol, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        o.connect(g); g.connect(this.master);
+        o.start(t0); o.stop(t0 + dur + 0.02);
+      } catch { /* ignore */ }
+    },
+    // Short filtered noise burst (impacts, drains).
+    noise(dur, vol = 0.4, freq = 1200, delay = 0) {
+      if (!this.ctx || !this.master || this.muted) return;
+      try {
+        const t0 = this.ctx.currentTime + delay;
+        const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'bandpass'; flt.frequency.value = freq; flt.Q.value = 0.8;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(vol, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        src.connect(flt); flt.connect(g); g.connect(this.master);
+        src.start(t0);
+      } catch { /* ignore */ }
+    },
+    // ---- the game's sound vocabulary (one distinct voice per event) ----
+    flipper() { this.tone(300, 180, 0.05, 'square', 0.16); },
+    launch(power) { this.tone(180 + power * 120, 720 + power * 500, 0.28, 'sawtooth', 0.28); },
+    wall() { this.tone(170, 120, 0.04, 'triangle', 0.10); },
+    bumper() { this.tone(240, 110, 0.09, 'square', 0.4); this.noise(0.06, 0.25, 900); },
+    target() { this.tone(660, 660, 0.07, 'sine', 0.35); },
+    spinner() { this.tone(520, 700, 0.05, 'sine', 0.22); },
+    ramp() { this.tone(300, 980, 0.32, 'sawtooth', 0.3); this.tone(600, 1200, 0.3, 'sine', 0.18, 0.05); },
+    rollover() { this.tone(880, 880, 0.06, 'sine', 0.3); },
+    reactor() { this.tone(440, 660, 0.1, 'sine', 0.3); },
+    combo(level) { const f = 500 + Math.min(level, 10) * 70; this.tone(f, f * 1.5, 0.09, 'triangle', 0.3); },
+    overdrive() {
+      [523, 659, 784, 1046].forEach((f, i) => this.tone(f, f, 0.16, 'sawtooth', 0.3, i * 0.07));
+      this.noise(0.4, 0.2, 2400);
+    },
+    jackpot() {
+      [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, f, 0.2, 'square', 0.25, i * 0.08));
+    },
+    multiball() {
+      [392, 523, 659].forEach((f, i) => this.tone(f, f * 1.25, 0.18, 'sawtooth', 0.28, i * 0.06));
+    },
+    drain() { this.tone(420, 70, 0.5, 'sawtooth', 0.35); this.noise(0.3, 0.15, 500, 0.05); },
+    wave() { this.tone(330, 330, 0.12, 'triangle', 0.3); this.tone(495, 495, 0.18, 'triangle', 0.3, 0.12); },
+    gameOver() { [392, 330, 262, 196].forEach((f, i) => this.tone(f, f * 0.94, 0.3, 'sawtooth', 0.25, i * 0.16)); },
+    save() { this.tone(700, 1400, 0.14, 'sine', 0.35); },
+    tilt() { this.tone(140, 90, 0.4, 'square', 0.3); },
   };
-  playNote();
-  padTimer = window.setInterval(playNote, 1400);
-}
-
-// One entry point for the game shell: map a game event to its sound.
-export function playSound(name) {
-  if (!ctx) return;
-  switch (name) {
-    case 'flipper':
-      tone({ freq: 180, endFreq: 90, dur: 0.07, type: 'square', gain: 0.18 });
-      break;
-    case 'bumper':
-      // Jellyfish boing: a quick pitch dive.
-      tone({ freq: 620, endFreq: 140, dur: 0.22, type: 'sine', gain: 0.4 });
-      tone({ freq: 930, endFreq: 210, dur: 0.18, type: 'triangle', gain: 0.15 });
-      break;
-    case 'target':
-      tone({ freq: 880, dur: 0.09, type: 'sine', gain: 0.3 });
-      tone({ freq: 1320, dur: 0.12, type: 'sine', gain: 0.2, when: 0.05 });
-      break;
-    case 'spin':
-      tone({ freq: 500, endFreq: 900, dur: 0.12, type: 'triangle', gain: 0.2 });
-      break;
-    case 'sling':
-      tone({ freq: 240, endFreq: 120, dur: 0.08, type: 'square', gain: 0.22 });
-      noiseBurst({ dur: 0.06, gain: 0.12, from: 2000, to: 800 });
-      break;
-    case 'ramp-enter':
-      noiseBurst({ dur: 0.35, gain: 0.2, from: 600, to: 3600 });
-      break;
-    case 'ramp':
-      tone({ freq: 523, dur: 0.1, type: 'sine', gain: 0.28 });
-      tone({ freq: 784, dur: 0.14, type: 'sine', gain: 0.28, when: 0.08 });
-      break;
-    case 'launch':
-      noiseBurst({ dur: 0.25, gain: 0.22, from: 300, to: 2400 });
-      tone({ freq: 220, endFreq: 660, dur: 0.25, type: 'triangle', gain: 0.2 });
-      break;
-    case 'skill':
-      [523, 659, 784, 1047].forEach((f, i) => tone({ freq: f, dur: 0.25, type: 'sine', gain: 0.3, when: i * 0.09 }));
-      break;
-    case 'lock':
-      tone({ freq: 392, dur: 0.12, type: 'sine', gain: 0.3 });
-      tone({ freq: 587, dur: 0.2, type: 'sine', gain: 0.3, when: 0.1 });
-      break;
-    case 'fanfare':
-      [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ freq: f, dur: 0.3, type: 'triangle', gain: 0.3, when: i * 0.1 }));
-      break;
-    case 'jackpot':
-      [784, 988, 1175, 1568].forEach((f, i) => tone({ freq: f, dur: 0.35, type: 'sine', gain: 0.32, when: i * 0.07 }));
-      break;
-    case 'ballsave':
-      tone({ freq: 660, endFreq: 990, dur: 0.2, type: 'sine', gain: 0.3 });
-      break;
-    case 'drain':
-      tone({ freq: 392, endFreq: 98, dur: 0.7, type: 'sine', gain: 0.3 });
-      tone({ freq: 196, endFreq: 65, dur: 0.8, type: 'triangle', gain: 0.2, when: 0.1 });
-      break;
-    case 'start':
-      tone({ freq: 440, dur: 0.12, type: 'sine', gain: 0.28 });
-      tone({ freq: 660, dur: 0.18, type: 'sine', gain: 0.28, when: 0.1 });
-      break;
-    case 'gameover':
-      [392, 330, 262, 196].forEach((f, i) => tone({ freq: f, dur: 0.35, type: 'triangle', gain: 0.28, when: i * 0.22 }));
-      break;
-    default:
-      break;
-  }
 }

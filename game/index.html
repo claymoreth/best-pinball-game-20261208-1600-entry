@@ -1,114 +1,313 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%2366eaff'/%3E%3C/svg%3E">
-<title>LUMEN DEEP — Bioluminescent Abyss Pinball</title>
+<link rel="icon" href="data:,">
+<title>NEON ABYSS — The Last Light</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden;
-    background: radial-gradient(ellipse at 50% 28%, #0d3049 0%, #061a2c 52%, #02060f 100%);
-    font-family: Georgia, 'Times New Roman', serif; color: #d8f4ff; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  #vignette { position: fixed; inset: 0; pointer-events: none;
-    background: radial-gradient(ellipse at 50% 42%, transparent 55%, rgba(0,0,10,0.55) 100%); }
-  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
-  .panel { position: absolute; text-shadow: 0 0 12px rgba(46,230,255,0.8), 0 2px 4px #000; }
-  #score-box { top: 14px; left: 18px; }
-  #score-box .label { font-size: 13px; letter-spacing: 4px; color: #7fd8ef; }
-  #score { font-size: 40px; font-weight: bold; color: #fff; line-height: 1; }
-  #hiscore-line { font-size: 14px; letter-spacing: 2px; color: #9fd8ff; margin-top: 4px; }
-  #status-box { top: 14px; right: 18px; text-align: right; font-size: 15px; letter-spacing: 2px; }
-  #ball { font-size: 20px; font-weight: bold; color: #fff; }
-  #balls-left { font-size: 20px; color: #2ee6ff; letter-spacing: 4px; margin-top: 2px; }
-  .badge { display: none; margin-top: 6px; padding: 3px 10px; border: 2px solid #ffe14d;
-    border-radius: 20px; color: #ffe14d; font-size: 14px; font-weight: bold; letter-spacing: 2px; }
-  #ballsave { border-color: #39ff88; color: #39ff88; }
-  #banner { position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
-    font-size: 30px; font-weight: bold; letter-spacing: 3px; color: #ffe14d;
-    text-shadow: 0 0 18px rgba(255,225,77,0.9), 0 2px 6px #000; white-space: nowrap; }
-  #plunger { position: absolute; right: 26px; top: 50%; transform: translateY(-50%);
-    width: 22px; height: 220px; border: 2px solid #2ee6ff; border-radius: 12px;
-    background: rgba(4,18,31,0.7); overflow: hidden; display: none;
-    pointer-events: auto; cursor: pointer; }
-  #plunger-fill { position: absolute; bottom: 0; left: 0; right: 0; height: 0%;
-    background: linear-gradient(to top, #2ee6ff, #ffe14d, #ff4d6a); }
-  #plunger-label { position: absolute; right: 56px; top: 50%; transform: translateY(-50%) rotate(90deg);
-    transform-origin: center; font-size: 12px; letter-spacing: 4px; color: #7fd8ef; white-space: nowrap; }
-  #hint { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
-    font-size: 13px; letter-spacing: 1px; color: #6fa8c8; white-space: nowrap; }
-  #mute-state { position: absolute; bottom: 12px; right: 16px; font-size: 12px;
-    letter-spacing: 2px; color: #6fa8c8; }
-  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
-    flex-direction: column; z-index: 10; background: rgba(2,6,15,0.42); text-align: center; }
-  .overlay h1 { font-size: 64px; margin: 0; letter-spacing: 10px; color: #fff;
-    text-shadow: 0 0 30px #2ee6ff, 0 0 60px #1fb6d9; }
-  .overlay h2 { font-size: 22px; letter-spacing: 4px; color: #9ff3ff; margin: 10px 0 0; font-weight: normal; }
-  .overlay p { font-size: 18px; color: #d8f4ff; margin: 22px 0 0; letter-spacing: 1px; }
-  .overlay .keys { font-size: 15px; color: #7fd8ef; margin-top: 14px; line-height: 1.9; }
-  #bonus-lines { font-size: 24px; letter-spacing: 2px; margin-top: 18px; }
-  #bonus-lines div { display: flex; justify-content: space-between; gap: 60px; margin: 6px 0; }
-  #bonus-lines .total { color: #ffe14d; font-weight: bold; border-top: 2px solid #2ee6ff; padding-top: 8px; }
-  #final-score { font-size: 52px; color: #fff; font-weight: bold; margin-top: 8px; }
-  #final-high { font-size: 20px; letter-spacing: 3px; color: #ffe14d; margin-top: 10px; }
-  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-</style>
-<script type="importmap">
-{
-  "imports": {
-    "three": "./vendor/three.module.min.js"
+  :root {
+    --cyan: #00ffee; --turq: #19c8ff; --magenta: #ff2fd6; --violet: #8b5cf6;
+    --gold: #ffc94d; --navy: #050816; --panel: rgba(8, 18, 38, 0.88);
+    --green: #7dffce; --red: #ff4d6a;
   }
-}
-</script>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--navy); }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif; color: #d7f6ff;
+    display: flex; flex-direction: column;
+  }
+  .mono { font-family: Consolas, "Courier New", monospace; }
+
+  /* ---- top bar ---- */
+  #topbar {
+    height: 52px; flex: 0 0 52px; display: flex; align-items: center;
+    gap: 18px; padding: 0 18px;
+    background: linear-gradient(180deg, #0a1230, #050816);
+    border-bottom: 1px solid rgba(0, 255, 238, 0.35);
+  }
+  #logo { font-size: 22px; font-weight: 800; letter-spacing: 4px; color: var(--cyan);
+    text-shadow: 0 0 12px rgba(0,255,238,.8), 0 0 32px rgba(0,255,238,.4); white-space: nowrap; }
+  #logo small { display: block; font-size: 9px; letter-spacing: 6px; color: var(--magenta);
+    text-shadow: 0 0 10px rgba(255,47,214,.8); }
+  #top-score { flex: 1; text-align: center; }
+  #top-score .label { font-size: 11px; letter-spacing: 4px; color: var(--turq); }
+  #hud-score { font-size: 30px; font-weight: 800; color: #fff; line-height: 1;
+    text-shadow: 0 0 14px rgba(0,255,238,.9); }
+  #hud-best { font-size: 12px; color: var(--green); letter-spacing: 2px; margin-top: 2px; }
+  .top-stat { text-align: right; min-width: 150px; }
+  .top-stat .label { font-size: 11px; letter-spacing: 3px; color: var(--turq); }
+  #hud-wave { font-size: 15px; font-weight: 700; color: #fff; }
+  #hud-mult { font-size: 24px; font-weight: 800; color: var(--gold);
+    text-shadow: 0 0 12px rgba(255,201,77,.8); }
+  #hud-mult.hot { color: #ffe9a8; text-shadow: 0 0 18px rgba(255,201,77,1); }
+
+  /* ---- main row ---- */
+  #main { flex: 1; display: flex; min-height: 0; }
+  .panel {
+    width: 182px; flex: 0 0 182px; padding: 12px 10px; background: var(--panel);
+    border-right: 1px solid rgba(0,255,238,.18); display: flex; flex-direction: column; gap: 12px;
+    overflow: hidden;
+  }
+  .panel.right { border-right: none; border-left: 1px solid rgba(0,255,238,.18); }
+  .panel h3 { font-size: 11px; letter-spacing: 3px; color: var(--turq); margin-bottom: 6px; }
+  .panel .row { display: flex; justify-content: space-between; font-size: 13px; padding: 2px 0; }
+  .panel .row b { color: #fff; }
+  .panel .gold { color: var(--gold); }
+  .panel .dim { color: #5f7d8c; }
+  #hud-balls { font-size: 22px; letter-spacing: 4px; color: var(--cyan);
+    text-shadow: 0 0 10px rgba(0,255,238,.8); }
+  #hud-nudge { font-size: 13px; color: var(--green); letter-spacing: 2px; }
+  .reactor-bar { height: 14px; background: #0a1a2e; border: 1px solid rgba(0,255,238,.4); border-radius: 3px; overflow: hidden; }
+  #hud-reactor-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--magenta), var(--gold)); transition: width .15s; }
+  #hud-reactor-label { font-size: 13px; font-weight: 700; letter-spacing: 2px; color: var(--magenta); margin-top: 5px; }
+  #hud-reactor-label.hot { color: var(--gold); text-shadow: 0 0 12px rgba(255,201,77,.9); animation: blink .5s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .45; } }
+  .letters { display: flex; gap: 6px; }
+  .letters span {
+    width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
+    border: 1px solid rgba(0,255,238,.4); border-radius: 4px; font-weight: 800; font-size: 17px; color: #33505c;
+  }
+  .letters span.lit { color: #04121a; background: var(--cyan); box-shadow: 0 0 14px rgba(0,255,238,.9); }
+
+  /* ---- game canvas ---- */
+  #game-container { flex: 1; position: relative; min-width: 0; background: #02040c; }
+  #game-container canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hud-combo {
+    position: absolute; top: 44px; left: 50%; transform: translateX(-50%);
+    font-size: 20px; font-weight: 800; letter-spacing: 3px; color: var(--gold);
+    text-shadow: 0 0 16px rgba(255,201,77,.9); pointer-events: none;
+  }
+  /* Slim single-line strip pinned to the very top of the table area
+     (micro-fix): the old 2-line banner at top:84px covered the N-E-O-N
+     rollover rings and letters in both portrait and landscape. The strip
+     sits above the table's top arch; combo moved below it to top:48px. */
+  #hud-banner {
+    position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+    text-align: center; padding: 7px 18px; white-space: nowrap;
+    background: rgba(3, 8, 22, 0.88); border: 2px solid var(--cyan); border-radius: 8px;
+    pointer-events: none;
+  }
+  #hud-banner-title { font-size: 17px; font-weight: 800; letter-spacing: 2px; color: var(--cyan); display: inline; }
+  #hud-banner-sub { font-size: 12px; color: #cfefff; display: inline; margin-left: 10px; }
+  #launch-meter {
+    position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+    width: 300px; text-align: center; pointer-events: none;
+  }
+  #launch-meter .label { font-size: 12px; letter-spacing: 3px; color: var(--cyan); margin-bottom: 5px; }
+  #launch-meter .track { position: relative; height: 16px; background: #0a1a2e; border: 1px solid rgba(0,255,238,.5); border-radius: 3px; overflow: hidden; }
+  #launch-meter .perfect-zone { position: absolute; top: 0; bottom: 0; left: 82%; width: 13%; background: rgba(255,201,77,.45); }
+  #launch-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0%; background: var(--cyan); }
+  #launch-fill.perfect { background: var(--gold); box-shadow: 0 0 12px rgba(255,201,77,.9); }
+  .hidden { display: none !important; }
+
+  /* ---- overlays ---- */
+  .overlay {
+    position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: rgba(2, 4, 12, 0.82);
+  }
+  .overlay .card {
+    width: 560px; max-width: 92%; padding: 28px 30px; text-align: center;
+    background: rgba(6, 12, 28, 0.96); border: 2px solid rgba(0,255,238,.5); border-radius: 12px;
+    box-shadow: 0 0 40px rgba(0,255,238,.25);
+  }
+  .overlay h1 { font-size: 44px; letter-spacing: 6px; color: var(--cyan);
+    text-shadow: 0 0 18px rgba(0,255,238,.9), 0 0 60px rgba(0,255,238,.5); }
+  .overlay h1.red { color: var(--red); text-shadow: 0 0 18px rgba(255,77,106,.9); }
+  .overlay h2 { font-size: 15px; letter-spacing: 6px; color: var(--magenta); margin-top: 2px; }
+  .overlay .tagline { font-size: 14px; color: #9fd8e8; margin: 12px 0 4px; font-style: italic; }
+  .overlay .controls { font-size: 13px; line-height: 1.9; color: #cfefff; margin: 14px 0; text-align: left; display: inline-block; }
+  .overlay .controls b { color: var(--gold); }
+  .btn {
+    display: inline-block; margin: 8px 6px 0; padding: 12px 30px; font-size: 17px; font-weight: 800;
+    letter-spacing: 3px; color: #04121a; background: var(--cyan); border: none; border-radius: 6px;
+    cursor: pointer; box-shadow: 0 0 18px rgba(0,255,238,.7);
+  }
+  .btn:hover { filter: brightness(1.15); }
+  .btn.ghost { background: transparent; color: var(--magenta); border: 2px solid var(--magenta); box-shadow: 0 0 14px rgba(255,47,214,.5); }
+  .btn.ghost:hover { background: rgba(255,47,214,.12); }
+  /* Sound buttons must never wrap to two lines (Stage 1: "SOUND:" / "ON (M)"). */
+  #btn-sound, #btn-sound-title { white-space: nowrap; font-size: 13px; letter-spacing: 1px; padding: 12px 8px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; text-align: left; margin: 16px auto 4px; max-width: 420px; font-size: 15px; }
+  .stats .k { color: var(--turq); letter-spacing: 2px; font-size: 12px; }
+  .stats .v { color: #fff; font-weight: 700; text-align: right; }
+  #title-best { font-size: 14px; color: var(--green); letter-spacing: 2px; margin-top: 10px; }
+  /* Rollover heading must stay on one line in the 182px panel (Stage 3). */
+  #rollover-h { font-size: 10px; letter-spacing: 2px; white-space: nowrap; }
+
+  /* ---- portrait / narrow viewports (Stage 3): the table is 480x820, so a
+     portrait frame lets it fill 65-75%+ of the frame width instead of the
+     ~30% a landscape frame allows. The side panels become compact strips
+     below the canvas (verbose lists hidden); the game itself is unchanged
+     and landscape desktop play is untouched. */
+  @media (max-aspect-ratio: 1/1) {
+    #topbar { height: 46px; flex-basis: 46px; gap: 12px; padding: 0 10px; }
+    #logo { font-size: 18px; letter-spacing: 2px; }
+    #logo small { font-size: 8px; letter-spacing: 4px; }
+    #hud-score { font-size: 24px; }
+    #hud-wave { font-size: 11px; white-space: nowrap; }
+    #hud-mult { font-size: 20px; white-space: nowrap; }
+    .top-stat { min-width: 0; }
+    /* Micro-fix: "WAVE" and "MULTIPLIER" labels used to read as one phrase.
+       Smaller labels + a divider between the two stat blocks keep them
+       visually separate. */
+    .top-stat .label { font-size: 9px; letter-spacing: 1px; }
+    .top-stat + .top-stat { border-left: 1px solid rgba(0,255,238,.25); padding-left: 10px; margin-left: 2px; }
+    #main { flex-direction: column; }
+    #game-container { order: 1; flex: 1; min-height: 0; }
+    .panel {
+      width: auto; flex: 0 0 auto; order: 2;
+      flex-direction: row; flex-wrap: wrap; align-items: center;
+      gap: 4px 18px; padding: 6px 12px;
+      border-right: none; border-bottom: 1px solid rgba(0,255,238,.18);
+    }
+    .panel.right { order: 3; border-left: none; border-bottom: none; }
+    .panel h3 { margin-bottom: 2px; }
+    /* Keep only the live HUD in portrait: balls, nudge, sound, reactor,
+       rollovers. The static jackpot / waves / controls / last-chance lists
+       stay visible in landscape and are hidden here to give the canvas
+       maximum height. */
+    .panel .sec-jackpots, .panel .sec-controls, .panel .sec-waves,
+    .panel .sec-lastchance, .sec-nudge .row, .sec-rollovers .row { display: none; }
+    #btn-sound { margin-top: 0; margin-left: auto; }
+    .letters span { width: 26px; height: 26px; font-size: 15px; }
+    .reactor-bar { width: 140px; }
+    #hud-balls { font-size: 18px; }
+    .overlay .card { padding: 20px; }
+    .overlay h1 { font-size: 34px; }
+    #hud-combo { font-size: 18px; }
+  }
+</style>
 </head>
 <body>
-<canvas id="game" aria-label="LUMEN DEEP pinball: a bioluminescent deep-sea table. Z and slash or arrow keys flip, space launches the ball."></canvas>
-<div id="vignette"></div>
-<div id="hud">
-  <div class="panel" id="score-box">
-    <div class="label">SCORE</div>
-    <div id="score">0</div>
-    <div id="hiscore-line">HIGH&nbsp;<span id="hiscore">0</span></div>
+  <div id="topbar">
+    <div id="logo">NEON ABYSS<small>THE LAST LIGHT</small></div>
+    <div id="top-score">
+      <div class="label">SCORE</div>
+      <div id="hud-score" class="mono">0</div>
+      <div id="hud-best" class="mono">BEST 0</div>
+    </div>
+    <div class="top-stat">
+      <div class="label">WAVE</div>
+      <div id="hud-wave">WAVE 1 — REACTOR AWAKENING</div>
+    </div>
+    <div class="top-stat">
+      <div class="label">MULTIPLIER</div>
+      <div id="hud-mult" class="mono">x1</div>
+    </div>
   </div>
-  <div class="panel" id="status-box">
-    <div id="ball">BALL 1</div>
-    <div id="balls-left">●●●</div>
-    <div class="badge" id="multiplier"></div>
-    <div class="badge" id="ballsave"></div>
+
+  <div id="main">
+    <div class="panel">
+      <div class="sec-balls">
+        <h3>BALLS</h3>
+        <div id="hud-balls">●●●</div>
+      </div>
+      <div class="sec-jackpots">
+        <h3>JACKPOTS</h3>
+        <div class="row"><span>Reactor</span><b class="gold">10,000</b></div>
+        <div class="row"><span>Multiball</span><b class="gold">15,000</b></div>
+        <div class="row"><span>Skill Shot</span><b>5,000</b></div>
+        <div class="row"><span>Ramp</span><b>2,500</b></div>
+        <div class="row"><span>Side Target</span><b>750</b></div>
+        <div class="row"><span>Bumper</span><b>500</b></div>
+      </div>
+      <div class="sec-nudge">
+        <h3>TABLE</h3>
+        <div id="hud-nudge">NUDGE ▮▮▮</div>
+        <div class="row"><span class="dim">Down arrow nudges. Three fast nudges = TILT.</span></div>
+      </div>
+      <div class="sec-controls">
+        <h3>CONTROLS</h3>
+        <div class="row"><span>Flippers</span><b>← → / A D</b></div>
+        <div class="row"><span>Launch</span><b>SPACE</b></div>
+        <div class="row"><span>Nudge</span><b>↓</b></div>
+        <div class="row"><span>Pause</span><b>P</b></div>
+        <div class="row"><span>Restart</span><b>R</b></div>
+      </div>
+      <button id="btn-sound" class="btn ghost" style="margin-top:auto">SOUND: ON (M)</button>
+    </div>
+
+    <div id="game-container">
+      <div id="hud-combo" class="hidden mono"></div>
+      <div id="hud-banner" class="hidden">
+        <div id="hud-banner-title">REACTOR OVERDRIVE!</div>
+        <div id="hud-banner-sub"></div>
+      </div>
+      <div id="launch-meter" class="hidden">
+        <div class="label">HOLD SPACE — RELEASE IN THE GOLD ZONE FOR A PERFECT LAUNCH</div>
+        <div class="track"><div class="perfect-zone"></div><div id="launch-fill"></div></div>
+      </div>
+
+      <div id="overlay-title" class="overlay">
+        <div class="card">
+          <h1>NEON ABYSS</h1>
+          <h2>THE LAST LIGHT</h2>
+          <p class="tagline">Every bounce is a chance. Every second is survival.</p>
+          <div class="controls">
+            <b>← →</b> or <b>A / D</b> — flippers &nbsp;·&nbsp; <b>SPACE</b> hold to charge, release to launch<br>
+            <b>↓</b> nudge the table &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; <b>R</b> restart &nbsp;·&nbsp; <b>M</b> sound<br>
+            Light <b>N-E-O-N</b> to trigger multiball. Charge the reactor to 100% for overdrive.
+          </div>
+          <br>
+          <button id="btn-start" class="btn">START GAME</button>
+          <button id="btn-sound-title" class="btn ghost">SOUND: ON (M)</button>
+          <div id="title-best" class="mono">BEST 0</div>
+        </div>
+      </div>
+
+      <div id="overlay-pause" class="overlay hidden">
+        <div class="card">
+          <h1>PAUSED</h1>
+          <p class="tagline">Press P to resume.</p>
+        </div>
+      </div>
+
+      <div id="overlay-gameover" class="overlay hidden">
+        <div class="card">
+          <h1 class="red">GAME OVER</h1>
+          <h2>THE LIGHT FADES… FOR NOW</h2>
+          <div class="stats mono">
+            <span class="k">FINAL SCORE</span><span class="v" id="go-score">0</span>
+            <span class="k">BEST SCORE</span><span class="v" id="go-best">0</span>
+            <span class="k">HIGHEST WAVE</span><span class="v" id="go-wave">1</span>
+            <span class="k">JACKPOTS</span><span class="v" id="go-jackpots">0</span>
+            <span class="k">BEST COMBO</span><span class="v" id="go-combo">x1</span>
+          </div>
+          <button id="btn-again" class="btn">PLAY AGAIN</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel right">
+      <div class="sec-reactor">
+        <h3>REACTOR</h3>
+        <div class="reactor-bar"><div id="hud-reactor-fill"></div></div>
+        <div id="hud-reactor-label">REACTOR 0%</div>
+      </div>
+      <div class="sec-rollovers">
+        <h3 id="rollover-h">ROLLOVERS — N-E-O-N</h3>
+        <div class="letters mono"><span id="letter-N1">N</span><span id="letter-E">E</span><span id="letter-O">O</span><span id="letter-N2">N</span></div>
+        <div class="row" style="margin-top:6px"><span class="dim">All four lit = multiball.</span></div>
+      </div>
+      <div class="sec-waves">
+        <h3>WAVES</h3>
+        <div class="row"><span>1</span><b>Reactor Awakening</b></div>
+        <div class="row"><span>2</span><b>Energy Surge</b></div>
+        <div class="row"><span>3</span><b>Overdrive</b></div>
+        <div class="row"><span>4</span><b>Critical Collapse</b></div>
+        <div class="row"><span>5</span><b>Final Singularity</b></div>
+      </div>
+      <div class="sec-lastchance">
+        <h3>LAST CHANCE</h3>
+        <div class="row"><span class="dim">A ball falling to the drain can be saved by a well-timed flick of the nearer flipper. No auto-save.</span></div>
+      </div>
+    </div>
   </div>
-  <div id="banner"></div>
-  <div id="plunger"><div id="plunger-fill"></div></div>
-  <div id="plunger-label">HOLD SPACE — RELEASE TO LAUNCH</div>
-  <div id="hint">Z / &#8592; LEFT &nbsp;·&nbsp; / / &#8594; RIGHT &nbsp;·&nbsp; SPACE LAUNCH &nbsp;·&nbsp; ENTER START &nbsp;·&nbsp; P PAUSE</div>
-  <div id="mute-state">SOUND ON (M)</div>
-</div>
 
-<div class="overlay" id="overlay-attract">
-  <h1>LUMEN DEEP</h1>
-  <h2>BIOLUMINESCENT ABYSS PINBALL</h2>
-  <p>Light L-U-M for 2X scoring. Spell D-E-E-P to lock balls.<br>Three locks start MULTIBALL — the jackpot is 25,000.</p>
-  <div class="keys">Z / &#8592; — LEFT FLIPPER &nbsp;&nbsp; / / &#8594; — RIGHT FLIPPER<br>SPACE (HOLD) — CHARGE PLUNGER, RELEASE TO LAUNCH<br>ENTER — START &nbsp;&nbsp; P — PAUSE &nbsp;&nbsp; M — MUTE</div>
-  <p>PRESS ENTER TO PLAY</p>
-</div>
-
-<div class="overlay" id="overlay-bonus">
-  <h2>BONUS TALLY</h2>
-  <div id="bonus-lines"></div>
-</div>
-
-<div class="overlay" id="overlay-gameover">
-  <h2>GAME OVER</h2>
-  <div id="final-score">0</div>
-  <div id="final-high"></div>
-  <p>PRESS ENTER TO PLAY AGAIN</p>
-</div>
-
-<div class="overlay" id="overlay-pause">
-  <h2>PAUSED</h2>
-  <p>PRESS P TO RESUME</p>
-</div>
-
-<p id="status" role="status" aria-live="polite"></p>
-<script type="module" src="./src/main.js"></script>
+  <script type="importmap">
+  { "imports": { "three": "./vendor/three.min.js" } }
+  </script>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>

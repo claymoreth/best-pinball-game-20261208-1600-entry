@@ -1,59 +1,84 @@
-// LUMEN DEEP — entry program (Node 22, standard library only).
-// Hands the game in: copies this repository's game/ and screenshots/ into
-// /output (MAKEFUN_OUTPUT_DIR stands in for /output outside the grader)
-// and writes /output/dossier.json with the vendored make.fun library.
+// NEON ABYSS — The Last Light. Entry builder (Stage 2).
+// Node 22, standard library only, erasable TypeScript: run as
+// `node main.ts` with no flags, no build, no install.
 //
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// Copies game/ and screenshots/ into the output directory, then writes
+// /output/dossier.json with buildDossier from the kit's vendor copy.
+// On a gate refusal (DossierError) it prints the refusal and exits 1.
 
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  buildDossier,
-  DossierError,
-  type DossierCaps,
-} from './vendor/makefun-game.ts';
+import { buildDossier, DossierError } from './vendor/makefun-game.ts';
 
-// The repository root: the grader sets MAKEFUN_BOT_DIR; otherwise this
-// file's own directory is the root, so the program works from anywhere.
-const repoRoot =
-  process.env.MAKEFUN_BOT_DIR ?? fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-
-// The scorer's own caps for this competition: the text cap shapes the
-// dossier's bytes; the others refuse an entry the scorer would refuse
-// (more than 4 screenshots or one over 256 KiB; game/ over 993 files or
-// 48 MiB in all; a path under game/ over 1000 bytes).
-const caps: DossierCaps = {
+// The gate caps the scorer passes to buildDossier (gate.json keys).
+const CAPS = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
-  game_path_max_bytes: 1000,
 };
 
-mkdirSync(out, { recursive: true });
-// Start from a clean slate: a re-run over a stale output directory must
-// not leave orphan files behind for buildDossier to count, or two runs
-// over the same directory could produce different dossiers.
-rmSync(join(out, 'game'), { recursive: true, force: true });
-rmSync(join(out, 'screenshots'), { recursive: true, force: true });
-cpSync(join(repoRoot, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(repoRoot, 'screenshots'))) {
-  cpSync(join(repoRoot, 'screenshots'), join(out, 'screenshots'), {
-    recursive: true,
-  });
+const HERE = dirname(fileURLToPath(import.meta.url));
+const OUTPUT = resolve(process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
+
+// Copy one tree (files + directories) into the output directory.
+// A symbolic link is refused: the gate refuses one in game/ too.
+function copyTree(src, dst) {
+  let files = 0;
+  let bytes = 0;
+  for (const name of readdirSync(src)) {
+    const from = join(src, name);
+    const to = join(dst, name);
+    const st = lstatSync(from);
+    if (st.isSymbolicLink()) {
+      throw new Error(`refusing symbolic link: ${from}`);
+    }
+    if (st.isDirectory()) {
+      mkdirSync(to, { recursive: true });
+      const sub = copyTree(from, to);
+      files += sub.files;
+      bytes += sub.bytes;
+    } else if (st.isFile()) {
+      copyFileSync(from, to);
+      files += 1;
+      bytes += st.size;
+    }
+  }
+  return { files, bytes };
+}
+
+function main() {
+  const gameDir = join(HERE, 'game');
+  const shotsDir = join(HERE, 'screenshots');
+  if (!existsSync(gameDir)) throw new Error(`missing game/ directory: ${gameDir}`);
+  if (!existsSync(shotsDir)) throw new Error(`missing screenshots/ directory: ${shotsDir}`);
+
+  mkdirSync(join(OUTPUT, 'game'), { recursive: true });
+  mkdirSync(join(OUTPUT, 'screenshots'), { recursive: true });
+
+  const game = copyTree(gameDir, join(OUTPUT, 'game'));
+  const shots = copyTree(shotsDir, join(OUTPUT, 'screenshots'));
+
+  const dossier = buildDossier(OUTPUT, CAPS);
+  writeFileSync(join(OUTPUT, 'dossier.json'), dossier);
+  const sha = createHash('sha256').update(dossier).digest('hex');
+
+  console.log(`NEON ABYSS build complete.`);
+  console.log(`output: ${OUTPUT}`);
+  console.log(`game: ${game.files} files, ${game.bytes} bytes`);
+  console.log(`screenshots: ${shots.files} files, ${shots.bytes} bytes`);
+  console.log(`dossier.json: ${dossier.length} bytes, sha256 ${sha}`);
 }
 
 try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
+  main();
 } catch (err) {
   if (err instanceof DossierError) {
-    console.error(`main.ts: no dossier.json written: ${err.message}`);
-    process.exit(1);
+    console.error(`DossierError [${err.limit ?? 'unknown'}]: ${err.message}`);
+  } else {
+    console.error(`build failed: ${err instanceof Error ? err.message : err}`);
   }
-  throw err;
+  process.exit(1);
 }
-
-console.log(`main.ts: wrote ${join(out, 'dossier.json')}`);
